@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Trade Bot — Dashboard</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #0d1117; color: #e6edf3; font-family: 'Segoe UI', sans-serif; }
+    .navbar { background: #161b22 !important; border-bottom: 1px solid #30363d; }
+    .card  { background: #161b22; border: 1px solid #30363d; }
+    .card-header { background: #1c2128; border-bottom: 1px solid #30363d; font-weight: 600; }
+    .table { color: #e6edf3; }
+    .table thead th { border-color: #30363d; color: #8b949e; font-size: .8rem; text-transform: uppercase; }
+    .table tbody tr { border-color: #30363d; }
+    .badge-buy  { background: #1f6823; }
+    .badge-sell { background: #6e1a1a; }
+    .badge-hold { background: #1a2a4a; }
+    .fg-gauge { width: 120px; height: 120px; border-radius: 50%; display: flex; align-items: center;
+                justify-content: center; flex-direction: column; font-size: 2rem; font-weight: 700;
+                border: 6px solid #30363d; }
+    .text-green { color: #3fb950; }
+    .text-red   { color: #f85149; }
+    .text-muted-custom { color: #8b949e; font-size: .82rem; }
+    #equityChart { max-height: 280px; }
+    .sentiment-bar { height: 8px; border-radius: 4px; }
+    select, input { background: #1c2128 !important; color: #e6edf3 !important; border-color: #30363d !important; }
+    .btn-outline-primary { border-color: #388bfd; color: #388bfd; }
+    .btn-outline-primary:hover { background: #388bfd; color: #fff; }
+    .spin { animation: spin 1s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .metric-label { font-size: .75rem; color: #8b949e; text-transform: uppercase; letter-spacing: .04em; }
+    .metric-value { font-size: 1.5rem; font-weight: 700; }
+    .last-updated { font-size: .72rem; color: #484f58; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark mb-4">
+  <div class="container-fluid">
+    <span class="navbar-brand fw-bold">🤖 AI Trade Bot <span class="badge bg-warning text-dark ms-2" style="font-size:.65rem">PHASE 2</span></span>
+    <span class="last-updated" id="lastUpdated">–</span>
+  </div>
+</nav>
+
+<div class="container-fluid px-4">
+
+  <!-- Row 1: Portfolio summary cards -->
+  <div class="row g-3 mb-4" id="portfolioCards">
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="metric-label">Balance</div>
+        <div class="metric-value text-white" id="cash">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="metric-label">Total P&amp;L</div>
+        <div class="metric-value" id="pnl">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="metric-label">Win Rate</div>
+        <div class="metric-value text-white" id="winRate">—</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card h-100 p-3">
+        <div class="metric-label">Total Trades</div>
+        <div class="metric-value text-white" id="totalTrades">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Fear & Greed | Sentiment | Live Prices -->
+  <div class="row g-3 mb-4">
+
+    <!-- Fear & Greed -->
+    <div class="col-12 col-md-3">
+      <div class="card h-100">
+        <div class="card-header">😱 Fear &amp; Greed</div>
+        <div class="card-body d-flex align-items-center justify-content-center flex-column gap-2">
+          <div class="fg-gauge" id="fgGauge">
+            <span id="fgValue">—</span>
+            <span style="font-size:.7rem; font-weight:400; color:#8b949e" id="fgLabel">—</span>
+          </div>
+          <div class="text-muted-custom text-center mt-2" id="onchainStats">Loading on-chain data…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sentiment panel -->
+    <div class="col-12 col-md-4">
+      <div class="card h-100">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          📰 Sentiment
+          <select id="sentimentSymbol" class="form-select form-select-sm w-auto">
+            {% for s in symbols %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="card-body" id="sentimentBody">
+          <div class="text-muted-custom">Select a symbol to load sentiment.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live prices -->
+    <div class="col-12 col-md-5">
+      <div class="card h-100">
+        <div class="card-header">💹 Live Prices</div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0" id="pricesTable">
+            <thead><tr><th>Symbol</th><th>Price</th><th>RSI</th><th>24h</th><th>Funding</th><th>Session</th></tr></thead>
+            <tbody><tr><td colspan="6" class="text-center text-muted-custom p-3">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Open positions | Trade history -->
+  <div class="row g-3 mb-4">
+
+    <!-- Open positions -->
+    <div class="col-12 col-md-4">
+      <div class="card h-100">
+        <div class="card-header">📂 Open Positions</div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0" id="positionsTable">
+            <thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>SL</th><th>TP</th></tr></thead>
+            <tbody><tr><td colspan="5" class="text-center text-muted-custom p-3">No open positions</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trade history -->
+    <div class="col-12 col-md-8">
+      <div class="card h-100">
+        <div class="card-header">📜 Trade History (last 20)</div>
+        <div class="card-body p-0" style="overflow-x:auto">
+          <table class="table table-sm mb-0" id="tradeTable">
+            <thead><tr><th>Time</th><th>Symbol</th><th>Action</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Trigger</th></tr></thead>
+            <tbody><tr><td colspan="7" class="text-center text-muted-custom p-3">No trades yet</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 4: Backtesting -->
+  <div class="row g-3 mb-4">
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header">⏪ Backtesting Engine</div>
+        <div class="card-body">
+
+          <!-- Controls -->
+          <div class="row g-2 mb-3 align-items-end">
+            <div class="col-auto">
+              <label class="form-label text-muted-custom">Symbol</label>
+              <select id="btSymbol" class="form-select form-select-sm">
+                {% for s in symbols %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-auto">
+              <label class="form-label text-muted-custom">Timeframe</label>
+              <select id="btTimeframe" class="form-select form-select-sm">
+                {% for t in timeframes %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+                <option value="4h" selected>4h</option>
+                <option value="1d">1d</option>
+              </select>
+            </div>
+            <div class="col-auto">
+              <label class="form-label text-muted-custom">Capital ($)</label>
+              <input type="number" id="btCapital" class="form-control form-control-sm" value="100" min="10" style="width:90px" />
+            </div>
+            <div class="col-auto">
+              <button class="btn btn-outline-primary btn-sm" onclick="runBacktest()">▶ Run Backtest</button>
+              <button class="btn btn-outline-secondary btn-sm ms-1" onclick="runAllBacktests()">Run All</button>
+            </div>
+            <div class="col-auto">
+              <span id="btSpinner" class="text-muted-custom" style="display:none">
+                <span class="spin">⟳</span> Running…
+              </span>
+            </div>
+          </div>
+
+          <!-- Error -->
+          <div id="btError" class="alert alert-danger mt-2" style="display:none"></div>
+
+          <!-- Metrics row -->
+          <div class="row g-2 mb-3" id="btMetrics" style="display:none"></div>
+
+          <!-- Equity curve -->
+          <div style="position:relative; height:280px; display:none" id="btChartWrap">
+            <canvas id="equityChart"></canvas>
+          </div>
+
+          <!-- All-backtest table -->
+          <div id="btAllWrap" style="display:none; overflow-x:auto; margin-top:1rem">
+            <table class="table table-sm" id="btAllTable">
+              <thead><tr><th>Symbol</th><th>Timeframe</th><th>P&amp;L %</th><th>Win Rate</th><th>Trades</th><th>Best</th><th>Worst</th><th>Max DD</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+/* ── Telegram Mini App init ────────────────────────────────────────────────── */
+if (window.Telegram?.WebApp) {
+  Telegram.WebApp.ready();
+  Telegram.WebApp.expand();
+}
+
+/* ── helpers ───────────────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+const fmt  = (n, d=2) => Number(n).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const sign  = n => n >= 0 ? '+' : '';
+const pct   = n => `${sign(n)}${fmt(n)}%`;
+let equityChart = null;
+
+/* ── Portfolio ─────────────────────────────────────────────────────────────── */
+async function loadPortfolio() {
+  const r = await fetch('/api/portfolio').then(r=>r.json());
+
+  $('cash').textContent = `$${fmt(r.cash)}`;
+
+  const pnlEl = $('pnl');
+  pnlEl.textContent = `${sign(r.pnl)}$${fmt(Math.abs(r.pnl))} (${pct(r.pnl_pct)})`;
+  pnlEl.className = 'metric-value ' + (r.pnl >= 0 ? 'text-green' : 'text-red');
+
+  $('winRate').textContent     = `${fmt(r.win_rate)}%`;
+  $('totalTrades').textContent = r.total_trades;
+
+  // Open positions
+  const posBody = $('positionsTable').querySelector('tbody');
+  if (!r.positions || !Object.keys(r.positions).length) {
+    posBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted-custom p-2">No open positions</td></tr>';
+  } else {
+    posBody.innerHTML = Object.entries(r.positions).map(([sym, p]) => `
+      <tr>
+        <td>${sym}</td>
+        <td>${Number(p.quantity).toFixed(6)}</td>
+        <td>$${fmt(p.entry_price)}</td>
+        <td class="text-red">$${fmt(p.stop_loss)}</td>
+        <td class="text-green">$${fmt(p.take_profit)}</td>
+      </tr>`).join('');
+  }
+
+  // Trade log (last 20, newest first)
+  const trades = (r.trade_log || []).slice().reverse().slice(0, 20);
+  const tBody  = $('tradeTable').querySelector('tbody');
+  if (!trades.length) {
+    tBody.innerHTML = '<tr><td colspan="7" class="text-center text-muted-custom p-2">No trades yet</td></tr>';
+  } else {
+    tBody.innerHTML = trades.map(t => {
+      const isExit   = t.exit_price != null;
+      const pnlClass = (t.pnl || 0) >= 0 ? 'text-green' : 'text-red';
+      const badge    = t.action === 'BUY'  ? 'badge-buy'  :
+                       t.action === 'SELL' ? 'badge-sell' : 'badge-hold';
+      const time     = (t.exit_time || t.entry_time || '').substring(11, 16);
+      return `<tr>
+        <td class="text-muted-custom">${time}</td>
+        <td>${t.symbol}</td>
+        <td><span class="badge ${badge}">${t.action}</span></td>
+        <td>$${fmt(t.entry_price)}</td>
+        <td>${isExit ? '$'+fmt(t.exit_price) : '–'}</td>
+        <td class="${pnlClass}">${isExit ? pct(t.pnl_pct) : '–'}</td>
+        <td class="text-muted-custom" style="font-size:.75rem">${t.trigger || '–'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  $('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+/* ── Prices ────────────────────────────────────────────────────────────────── */
+async function loadPrices() {
+  const rows = await fetch('/api/prices').then(r=>r.json());
+  const body = $('pricesTable').querySelector('tbody');
+  body.innerHTML = rows.map(r => {
+    if (r.error) return `<tr><td colspan="6" class="text-red">${r.symbol}: ${r.error}</td></tr>`;
+    const chgClass = r.change_24h >= 0 ? 'text-green' : 'text-red';
+    const rsiClass = r.rsi < 30 ? 'text-green' : r.rsi > 70 ? 'text-red' : '';
+    const sess     = (r.sessions || []).join(', ') || '—';
+    const fr       = r.funding_rate || {};
+    const frRate   = fr.rate ?? 0;
+    const frBias   = fr.bias || 'NEUTRAL';
+    const frClass  = frRate > 0.05 ? 'text-red' : frRate < -0.05 ? 'text-green' : 'text-muted-custom';
+    const frSign   = frRate >= 0 ? '+' : '';
+    return `<tr>
+      <td class="fw-semibold">${r.symbol}</td>
+      <td>$${fmt(r.price)}</td>
+      <td class="${rsiClass}">${fmt(r.rsi, 1)}</td>
+      <td class="${chgClass}">${pct(r.change_24h)}</td>
+      <td class="${frClass}" title="${frBias}" style="font-size:.8rem">${frSign}${frRate}%</td>
+      <td class="text-muted-custom" style="font-size:.75rem">${sess}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── Macro / Fear & Greed ──────────────────────────────────────────────────── */
+async function loadMacro() {
+  const m  = await fetch('/api/macro').then(r=>r.json());
+  const fg = m.fear_greed || {};
+  const v  = fg.value ?? 50;
+  const cl = fg.classification || 'Neutral';
+
+  $('fgValue').textContent = v;
+  $('fgLabel').textContent = cl;
+
+  const gauge = $('fgGauge');
+  gauge.style.borderColor = v < 25 ? '#f85149' : v < 45 ? '#e3b341' : v < 55 ? '#8b949e'
+                           : v < 75 ? '#3fb950' : '#1f6823';
+
+  const oc = m.onchain || {};
+  $('onchainStats').innerHTML = Object.keys(oc).length
+    ? `⛏️ ${oc.hash_rate_eh} EH/s<br>📦 Mempool: ${(oc.mempool_size||0).toLocaleString()}<br>🔗 24h Tx: ${(oc.tx_24h||0).toLocaleString()}`
+    : '<span style="font-size:.75rem">On-chain unavailable</span>';
+}
+
+/* ── Sentiment ─────────────────────────────────────────────────────────────── */
+async function loadSentiment(symbol) {
+  const body = $('sentimentBody');
+  body.innerHTML = '<span class="spin">⟳</span> Loading…';
+  const s = await fetch(`/api/sentiment?symbol=${encodeURIComponent(symbol)}`).then(r=>r.json());
+
+  const score = s.score ?? 0;
+  const barW  = Math.min(100, Math.max(0, (score + 100) / 2));
+  const barCol = score < -30 ? '#f85149' : score > 30 ? '#3fb950' : '#e3b341';
+  const urgencyBadge = s.urgency === 'HIGH' ? 'danger' : s.urgency === 'MEDIUM' ? 'warning' : 'secondary';
+
+  body.innerHTML = `
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <span class="fw-bold" style="font-size:1.6rem; color:${barCol}">${sign(score)}${score}</span>
+      <span class="text-muted-custom">/100</span>
+      <span class="ms-auto badge bg-${urgencyBadge}">${s.urgency || 'LOW'} urgency</span>
+    </div>
+    <div class="sentiment-bar mb-3" style="background:#30363d">
+      <div class="sentiment-bar" style="width:${barW}%; background:${barCol}"></div>
+    </div>
+    <p class="text-muted-custom mb-2" style="font-size:.85rem">${s.summary || '—'}</p>
+    ${(s.headlines||[]).slice(0,3).map(h=>`<div class="text-muted-custom" style="font-size:.75rem;border-left:2px solid #30363d;padding-left:.5rem;margin-bottom:.25rem">${h}</div>`).join('')}
+  `;
+}
+
+$('sentimentSymbol').addEventListener('change', e => loadSentiment(e.target.value));
+
+/* ── Backtesting ───────────────────────────────────────────────────────────── */
+async function runBacktest() {
+  const symbol    = $('btSymbol').value;
+  const timeframe = $('btTimeframe').value;
+  const capital   = $('btCapital').value;
+
+  // Reset UI
+  $('btSpinner').style.display   = 'inline';
+  $('btError').style.display     = 'none';
+  $('btMetrics').style.display   = 'none';
+  $('btChartWrap').style.display = 'none';
+  $('btAllWrap').style.display   = 'none';
+
+  let res;
+  try {
+    res = await fetch(
+      `/api/backtest?symbol=${encodeURIComponent(symbol)}&timeframe=${timeframe}&capital=${capital}`
+    ).then(r => r.json());
+  } catch (err) {
+    $('btSpinner').style.display = 'none';
+    $('btError').textContent     = 'Network error: ' + err.message;
+    $('btError').style.display   = 'block';
+    return;
+  }
+
+  $('btSpinner').style.display = 'none';
+
+  if (res.error) {
+    $('btError').textContent   = 'Backtest error: ' + res.error;
+    $('btError').style.display = 'block';
+    return;
+  }
+
+  const m = res.metrics;
+
+  // Metrics cards
+  const metricCards = [
+    { label: 'Final Capital', val: `$${fmt(m.final_capital)}`,                         cls: '' },
+    { label: 'Total P&L',     val: `${sign(m.total_pnl_pct)}${fmt(m.total_pnl_pct)}%`, cls: m.total_pnl_pct >= 0 ? 'text-green' : 'text-red' },
+    { label: 'Win Rate',      val: `${fmt(m.win_rate)}%`,                              cls: m.win_rate >= 50 ? 'text-green' : 'text-red' },
+    { label: 'Trades',        val: m.total_trades,                                     cls: '' },
+    { label: 'Avg P&L',       val: `${sign(m.avg_pnl)}$${fmt(Math.abs(m.avg_pnl))}`,  cls: m.avg_pnl >= 0 ? 'text-green' : 'text-red' },
+    { label: 'Best Trade',    val: `+$${fmt(m.best_trade)}`,                           cls: 'text-green' },
+    { label: 'Worst Trade',   val: `$${fmt(m.worst_trade)}`,                           cls: 'text-red' },
+    { label: 'Max Drawdown',  val: `${fmt(m.max_drawdown)}%`,                          cls: 'text-red' },
+  ];
+
+  const coverageDays = { '15m': 20, '30m': 41, '1h': 83, '4h': 333, '1d': 2000 };
+  const days = coverageDays[m.timeframe] || '?';
+  if (m.total_trades === 0) {
+    $('btError').textContent   = `No signals triggered for ${m.symbol} on ${m.timeframe} (~${days} days of data). RSI never hit <45 + bullish MACD cross + price above SMA20 simultaneously. Try 4h or 1d for more history.`;
+    $('btError').className     = 'alert alert-warning mt-2';
+    $('btError').style.display = 'block';
+  }
+
+  $('btMetrics').innerHTML = metricCards.map(({ label, val, cls }) => `
+    <div class="col-6 col-sm-4 col-md-auto">
+      <div class="card p-2 text-center" style="min-width:110px">
+        <div class="metric-label">${label}</div>
+        <div class="fw-bold ${cls}" style="font-size:1.05rem">${val}</div>
+      </div>
+    </div>`).join('');
+  $('btMetrics').style.display = 'flex';
+  $('btMetrics').style.flexWrap = 'wrap';
+
+  // Equity curve
+  const curve = res.equity_curve || [];
+  if (curve.length) {
+    $('btChartWrap').style.display = 'block';
+    if (equityChart) equityChart.destroy();
+    equityChart = new Chart($('equityChart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels:   curve.map(p => p.time.substring(5, 16)),
+        datasets: [{
+          label:           'Equity ($)',
+          data:            curve.map(p => p.equity),
+          borderColor:     '#388bfd',
+          backgroundColor: 'rgba(56,139,253,.1)',
+          borderWidth:     1.5,
+          pointRadius:     0,
+          fill:            true,
+          tension:         0.3,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#8b949e' } } },
+        scales: {
+          x: { ticks: { color: '#484f58', maxTicksLimit: 10 }, grid: { color: '#21262d' } },
+          y: { ticks: { color: '#8b949e', callback: v => '$' + v }, grid: { color: '#21262d' } },
+        },
+      },
+    });
+  }
+}
+
+async function runAllBacktests() {
+  const timeframe = $('btTimeframe').value;
+  $('btSpinner').style.display   = 'inline';
+  $('btError').style.display     = 'none';
+  $('btAllWrap').style.display   = 'none';
+  $('btChartWrap').style.display = 'none';
+  $('btMetrics').style.display   = 'none';
+
+  const results = await fetch(`/api/backtest/all?timeframe=${timeframe}`).then(r=>r.json());
+  $('btSpinner').style.display = 'none';
+  $('btAllWrap').style.display = 'block';
+
+  const tbody = $('btAllTable').querySelector('tbody');
+  tbody.innerHTML = results.map(m => {
+    if (m.error) return `<tr><td>${m.symbol}</td><td colspan="7" class="text-red">${m.error}</td></tr>`;
+    const pnlClass = m.total_pnl_pct >= 0 ? 'text-green' : 'text-red';
+    return `<tr>
+      <td class="fw-semibold">${m.symbol}</td>
+      <td class="text-muted-custom">${m.timeframe}</td>
+      <td class="${pnlClass}">${pct(m.total_pnl_pct)}</td>
+      <td>${fmt(m.win_rate)}%</td>
+      <td>${m.total_trades}</td>
+      <td class="text-green">+${fmt(m.best_trade)}</td>
+      <td class="text-red">${fmt(m.worst_trade)}</td>
+      <td class="text-red">${fmt(m.max_drawdown)}%</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── Auto-refresh ──────────────────────────────────────────────────────────── */
+async function init() {
+  await Promise.all([loadPortfolio(), loadPrices(), loadMacro()]);
+  loadSentiment($('sentimentSymbol').value);
+  // Sync backtest capital input with portfolio starting balance
+  try {
+    const p = await fetch('/api/portfolio').then(r => r.json());
+    if (p.starting_balance) $('btCapital').value = p.starting_balance;
+  } catch (_) {}
+}
+
+init();
+setInterval(loadPortfolio, 60_000);   // portfolio every 60s
+setInterval(loadPrices,    60_000);   // prices every 60s
+setInterval(loadMacro,     900_000);  // macro every 15 min
+</script>
+</body>
+</html>

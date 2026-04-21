@@ -1,0 +1,8 @@
+groq
+ccxt
+pandas
+ta
+colorama
+python-dotenv
+requests
+python-binance

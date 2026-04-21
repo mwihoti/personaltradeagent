@@ -1,0 +1,14 @@
+groq
+ccxt
+pandas
+ta
+colorama
+python-dotenv
+requests
+python-binance
+flask
+
+# Phase 2 — Enhanced Analysis
+mplfinance
+google-generativeai
+pillow
